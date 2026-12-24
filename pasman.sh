@@ -6,11 +6,14 @@ Author="Jamal Awojide"
 #constants
 CONFIG_DIR=~/.config/pasman_conf.json
 DEFAULT_SAVE_DIR=~/Documents/pasman/pasman_save.json
+DEFAULT_PAR_SAVE_DIR=~/Documents/pasman/
+TEMP_FILE_PATH=/tmp/pas_man_temp.txt
 
 #can change, one might even say.. variable
 save_dir="$DEFAULT_SAVE_DIR"
-
-if [[ ! -f $save_dir ]]; then mkdir $save_dir; fi
+if [[ ! -e $save_dir ]]; then
+    if [[ ! -e $DEFAULT_PAR_SAVE_DIR ]]; then mkdir $DEFAULT_PAR_SAVE_DIR; fi
+fi
 
 init_json='{"saveLocation":null}'
 if [[ ! -e "$CONFIG_DIR" ]]; then touch "$CONFIG_DIR"; echo "$init_json" > "$CONFIG_DIR"; fi
@@ -91,8 +94,6 @@ Color_Off='\033[0m'       # Text Reset
 
 #
 
-#true used correctly
-#false used correctly
 print_help () {
     proper_usage=$1
 
@@ -102,26 +103,35 @@ print_help () {
     echo -e "$UWhite"Usage:"$Color_Off" pasman '[OPTIONS]...'
     echo -e 
     echo -e "$UWhite"Arguments:"$Color_Off"
-    echo -e "-p <PASSWORD NAME>"
+    echo -e " -p <PASSWORD NAME>"
     echo -e "   Save a new password."
-    echo -e "-c"
+    echo -e " -l"
+    echo -e "   List out all the password names currently saved, and their indices."
+    echo -e " -c"
     echo -e "   Display the path of the config file, and the path of the saves file."
-    echo -e "-g"
-    echo -e "   Display a list of all the password names in the current save location."
+    echo -e " -g"
+    echo -e "   Generate a random strong password."
+    #echo -e "       ╰>CUSTOMIZE: [possible to combine without spaces]"
+    #echo -e "       ╰>Add a: for lowercase alphabet characters."
+    #echo -e "       ╰>Add A: for uppercase alphabet characters."
+    #echo -e "       ╰>Add *: for special characters."
+    #echo -e "       ╰>Add 1: for number characters."
+    echo -e " -u <INDEX>"
+    echo -e "   Set the link for the passwords site."
 
     if $proper_usage; then exit 0
     else exit 1; fi
 }
 
 update_conf_json () {
-    temp_file_path=/tmp/pas_man_temp.txt
+    TEMP_FILE_PATH=/tmp/pas_man_temp.txt
 
     echo "$(jq \
     --arg jq_loc "$save_dir"\
-    '.saveLocation = $jq_loc' $CONFIG_DIR)" > "$temp_file_path"
+    '.saveLocation = $jq_loc' $CONFIG_DIR)" > "$TEMP_FILE_PATH"
 
-    cat "$temp_file_path" > "$CONFIG_DIR"
-    rm "$temp_file_path"
+    cat "$TEMP_FILE_PATH" > "$CONFIG_DIR"
+    rm "$TEMP_FILE_PATH"
 }
 
 save_passwords () {
@@ -131,14 +141,10 @@ save_passwords () {
 
     #encryption and stuff
 
-    temp_file_path=/tmp/pas_man_temp.txt
-
-    parent_dir="$(dirname -- "$(realpath -- "$save_dir")")"
-    if [[ ! -d "$save_dir" ]]; then 
+    if [[ ! -e "$save_dir" && "$save_dir" != "$DEFAULT_SAVE_DIR" ]]; then 
         echo -e "\nPasman: Path doesn't exist; using to default path."
-        save_dir="$DEFAULT_SAVE_DIR"; fi
-
-    if [[ ! -e "$save_dir" ]]; then 
+        save_dir="$DEFAULT_SAVE_DIR"
+    elif [[ ! -e "$save_dir" ]]; then 
         touch "$save_dir"; init_json='{"passwords":[]}'
         echo "$init_json" > "$save_dir"; fi
 
@@ -150,10 +156,31 @@ save_passwords () {
             "name": $jq_pass_name,
             "password": $jq_password
         }
-    ]' "$save_dir")" > "$temp_file_path"
+    ]' "$save_dir")" > "$TEMP_FILE_PATH"
 
-    cat "$temp_file_path" > "$save_dir"
-    rm "$temp_file_path"
+    cat "$TEMP_FILE_PATH" > "$save_dir"
+    rm "$TEMP_FILE_PATH"
+}
+
+save_passwords_link () {
+    index=$1
+    check="$(jq --arg jq_i "$index" '.passwords[$jq_i|tonumber]' "$save_dir")"
+    if [[ $check != 'null' ]]; then
+
+        pass_name="$(jq --arg jq_i "$index"\
+        '.passwords[$jq_i|tonumber].name' "$save_dir")"
+
+        read -p "Link to $pass_name: " link
+
+        echo "$(jq \
+        --arg jq_i "$index"\
+        --arg jq_link "$link"\
+        '.passwords[$jq_i|tonumber] += {"link": $jq_link}'\
+        "$save_dir")" > "$TEMP_FILE_PATH"
+
+        cat "$TEMP_FILE_PATH" > "$save_dir"
+        rm "$TEMP_FILE_PATH"
+    else echo -e "\nPasman: Index doesn't exist."; exit 1; fi
 }
 
 get_conf_json_data () {
@@ -178,16 +205,146 @@ get_save_json_data () {
     done
     return 0
 }
-#New password save: password input, name 
-#generate random password
+
+
 #logout session
-#link index to site
-#add index to folder 
 
 #Rec password ----
+#set master password
 #export as spread sheet
 #remove password of index
 #see password of index
+
+
+random_password=''
+generate_password () {
+    customization=$1
+
+    declare -i number_of_char=12
+
+    #if [[ -z $customization ]]; then
+
+    for ((add_char_i=0; add_char_i<=$number_of_char; add_char_i++)); do
+        declare -i rand_char_i=$(($RANDOM%(1-91+1)+1))
+        case $rand_char_i in
+            #lowercase letters
+                1)random_password+='a';;
+                2)random_password+='b';;
+                3)random_password+='c';;
+                4)random_password+='d';;
+                5)random_password+='e';;
+                6)random_password+='f';;
+                7)random_password+='g';;
+                8)random_password+='h';;
+                9)random_password+='i';;
+                10)random_password+='j';;
+                11)random_password+='k';;
+                12)random_password+='l';;
+                13)random_password+='m';;
+                14)random_password+='n';;
+                15)random_password+='o';;
+                16)random_password+='p';;
+                17)random_password+='q';;
+                18)random_password+='r';;
+                19)random_password+='s';;
+                20)random_password+='t';;
+                21)random_password+='u';;
+                22)random_password+='v';;
+                23)random_password+='w';;
+                24)random_password+='x';;
+                25)random_password+='y';;
+                26)random_password+='z';;
+            
+            #uppercase letters
+                27)random_password+='A';;
+                28)random_password+='B';;
+                29)random_password+='C';;
+                30)random_password+='D';;
+                31)random_password+='E';;
+                32)random_password+='F';;
+                33)random_password+='G';;
+                34)random_password+='H';;
+                35)random_password+='I';;
+                36)random_password+='J';;
+                37)random_password+='K';;
+                38)random_password+='L';;
+                39)random_password+='M';;
+                40)random_password+='N';;
+                41)random_password+='O';;
+                42)random_password+='P';;
+                43)random_password+='Q';;
+                44)random_password+='R';;
+                45)random_password+='S';;
+                46)random_password+='T';;
+                47)random_password+='U';;
+                48)random_password+='V';;
+                49)random_password+='W';;
+                50)random_password+='X';;
+                51)random_password+='Y';;
+                52)random_password+='Z';;
+
+            #numbers
+                53)random_password+='1';;
+                54)random_password+='2';;
+                55)random_password+='3';;
+                56)random_password+='4';;
+                57)random_password+='5';;
+                58)random_password+='6';;
+                59)random_password+='7';;
+                60)random_password+='8';;
+                61)random_password+='9';;
+                62)random_password+='0';;
+
+            #special chars
+                63)random_password+='`';;
+                64)random_password+='~';;
+                65)random_password+='!';;
+                66)random_password+='@';;
+                67)random_password+='#';;
+                68)random_password+='$';;
+                69)random_password+='%';;
+                70)random_password+='^';;
+                71)random_password+='&';;
+                72)random_password+='*';;
+                73)random_password+='(';;
+                74)random_password+=')';;
+                75)random_password+='-';;
+                76)random_password+='_';;
+                77)random_password+='+';;
+                78)random_password+='=';;
+                79)random_password+='{';;
+                80)random_password+='[';;
+                81)random_password+='}';;
+                82)random_password+=']';;
+                83)random_password+='\';;
+                84)random_password+=';';;
+                85)random_password+=':';;
+                86)random_password+='<';;
+                87)random_password+=',';;
+                88)random_password+='.';;
+                89)random_password+='>';;
+                90)random_password+='/';;
+                91)random_password+='?';;
+        esac
+    done 
+
+    #else
+    #    declare -i amount_of_chars=${#customization}
+
+    #    lower_chars=false
+    #    upper_chars=false
+    #    num_chars=false
+    #    special_chars=false
+
+        #for ((char_i=0; char_i<=$amount_of_chars; char_i++)); do
+        #    char="${customization:char_i:1}"
+        #    if [[ $char == 'a' ]]; then lower_chars=true; fi
+        #    if [[ $char == 'A' ]]; then upper_chars=true; fi
+        #    if [[ $char == '*' ]]; then special_chars=true; fi
+        #    if [[ $char == '1' ]]; then num_chars=true; fi
+        #done
+    #fi
+}
 
 
 has_args=false
@@ -196,7 +353,7 @@ get_conf_json_data
 if [[ -f $saved_save_dir ]]; then save_dir=$saved_save_dir; fi
 
 #":" after a letter means letter has extra arg
-while getopts 'hclgd:p:' flag; do
+while getopts 'hclgmd:p:u:' flag; do
     case "${flag}" in
         #help
         h)print_help true;;
@@ -214,6 +371,7 @@ while getopts 'hclgd:p:' flag; do
             echo -e ╰──────	
         ;;
 
+        #list
         l)
             echo ╭─────────────────────────
             echo │
@@ -226,12 +384,30 @@ while getopts 'hclgd:p:' flag; do
             echo ╰──────	
         ;;
 
+        #gen password
         g)
+            generate_password "${OPTARG}"
+            echo
+            echo -e "$UWhite"Generated Password:"$Color_Off"
+            echo -e ╭─────────────────────────
+            echo -e │
+            echo -e │ "$Color_Off" $random_password "$Color_Off"
+            echo -e │
+            echo -e ╰──────	
+        ;;
+
+        m)
 
         ;;
 
         #set save dir
         d)dir_arg="${OPTARG}";;
+
+        #set link of password
+        u)
+            password_index="${OPTARG}"
+            save_passwords_link $password_index
+        ;;
 
         #save password
         p)password_name="${OPTARG}";;
@@ -251,17 +427,13 @@ if [[ ! -z $dir_arg ]]; then
     else 
         save_dir="$DEFAULT_SAVE_DIR"
         update_conf_json
-        exit 1
-    fi
+        exit 1; fi
 fi
-
 
 if [[ ! -z $password_name ]]; then 
     read -sp "Password for $password_name: " password
-    save_passwords "$password_name" "$password"
-fi
+    save_passwords "$password_name" "$password"; fi
 
 if ! $has_args; then print_help false; fi
 
 update_conf_json
-#echo -e "\n$password"
