@@ -9,7 +9,12 @@ DEFAULT_SAVE_DIR=~/Documents/pasman/pasman_save.json
 DEFAULT_PAR_SAVE_DIR=~/Documents/pasman/
 TEMP_FILE_PATH=/tmp/pas_man_temp.txt
 
+#REPLACE BEFORE SCRIPT USAGE
+master_password='temp_pass'
+
+
 #can change, one might even say.. variable
+
 save_dir="$DEFAULT_SAVE_DIR"
 if [[ ! -e $save_dir ]]; then
     if [[ ! -e $DEFAULT_PAR_SAVE_DIR ]]; then mkdir $DEFAULT_PAR_SAVE_DIR; fi
@@ -100,15 +105,19 @@ print_help () {
     echo -e pasman $Version: A password manager that stores passwords locally
     echo -e $Author "<I'm not putting my email here.>"
     echo -e 
-    echo -e "$UWhite"Usage:"$Color_Off" pasman '[OPTIONS]...'
+    echo -e "$UWhite"Usage:"$Color_Off" pasman '[ARGUMENTS]...'
     echo -e 
     echo -e "$UWhite"Arguments:"$Color_Off"
+    echo -e " -h"
+    echo -e "   Show this help information."
     echo -e " -p <PASSWORD NAME>"
     echo -e "   Save a new password."
     echo -e " -l"
     echo -e "   List out all the password names currently saved, and their indices."
     echo -e " -c"
     echo -e "   Display the path of the config file, and the path of the saves file."
+    echo -e " -d <PATH>"
+    echo -e "   Set the path of the password json list."
     echo -e " -g"
     echo -e "   Generate a random strong password."
     #echo -e "       ╰>CUSTOMIZE: [possible to combine without spaces]"
@@ -118,6 +127,10 @@ print_help () {
     #echo -e "       ╰>Add 1: for number characters."
     echo -e " -u <INDEX>"
     echo -e "   Set the link for the passwords site."
+    echo -e " -v <INDEX>"
+    echo -e "   View the password at that index."
+    echo -e " -r <INDEX>"
+    echo -e "   Deletes the password at that index."
 
     if $proper_usage; then exit 0
     else exit 1; fi
@@ -139,7 +152,8 @@ save_passwords () {
     name=$1
     password=$2
 
-    #encryption and stuff
+    #encryption and stuff https://pavelespinal.com/linux/bash/how-to-encrypt-and-decrypt-text-in-bash/
+    password="$(echo -n "$password" | openssl enc -aes128 -pbkdf2 -a -e -k $master_password)"
 
     if [[ ! -e "$save_dir" && "$save_dir" != "$DEFAULT_SAVE_DIR" ]]; then 
         echo -e "\nPasman: Path doesn't exist; using to default path."
@@ -160,6 +174,28 @@ save_passwords () {
 
     cat "$TEMP_FILE_PATH" > "$save_dir"
     rm "$TEMP_FILE_PATH"
+}
+
+delete_password () {
+
+    declare -i index=$1
+    check="$(jq --arg jq_i "$index" '.passwords[$jq_i|tonumber]' "$save_dir")"
+
+    if [[ $check != 'null' ]]; then
+
+        pass_name="$(jq --arg jq_i "$index"\
+        '.passwords[$jq_i|tonumber].name' "$save_dir")"
+
+        echo "$(jq \
+        --arg jq_i "$index"\
+        'del(.passwords[$jq_i|tonumber])'\
+        "$save_dir")" > "$TEMP_FILE_PATH"
+
+        cat "$TEMP_FILE_PATH" > "$save_dir"
+        rm "$TEMP_FILE_PATH"
+
+        echo Deleted: $pass_name 
+    else echo -e "\nPasman: Index doesn't exist."; exit 1; fi
 }
 
 save_passwords_link () {
@@ -203,18 +239,7 @@ get_save_json_data () {
 
         password_name_list+=("$element")
     done
-    return 0
 }
-
-
-#logout session
-
-#Rec password ----
-#set master password
-#export as spread sheet
-#remove password of index
-#see password of index
-
 
 random_password=''
 generate_password () {
@@ -346,6 +371,40 @@ generate_password () {
     #fi
 }
 
+view_password () {
+    index=$1
+
+    password=''
+    viewing=""
+
+    check="$(jq --arg jq_i "$index" '.passwords[$jq_i|tonumber]' "$save_dir")"
+    if [[ $check != 'null' ]]; then
+        password=$(jq --arg jq_i "$index" '.passwords[$jq_i|tonumber].password' "$save_dir")
+        password="$(echo "$password" | tr -d '"')"
+        password="$(echo "$password" | openssl enc -aes128 -pbkdf2 -a -d -k $master_password)"
+
+        name=$(jq --arg jq_i "$index" '.passwords[$jq_i|tonumber].name' "$save_dir")
+        name="$(echo "$name" | tr -d '"')"
+
+        viewing+="$name: $password "
+
+        check_link=$(jq --arg jq_i "$index" '.passwords[$jq_i|tonumber].link' "$save_dir")
+        check_link="$(echo "$check_link" | tr -d '"')"
+        if [[ $check_link != 'null' ]]; then
+            link=$(jq --arg jq_i "$index" '.passwords[$jq_i|tonumber].link' "$save_dir")
+            link="$(echo "$link" | tr -d '"')"
+
+            viewing+="| url: $UCyan$link$Color_Off"
+        fi
+    fi
+
+    echo -e "$UWhite"$name:"$Color_Off"
+    echo -e ╭─────────────────────────
+    echo -e │
+    echo -e │ "$viewing"
+    echo -e │
+    echo -e ╰──────	
+}
 
 has_args=false
 
@@ -353,7 +412,7 @@ get_conf_json_data
 if [[ -f $saved_save_dir ]]; then save_dir=$saved_save_dir; fi
 
 #":" after a letter means letter has extra arg
-while getopts 'hclgmd:p:u:' flag; do
+while getopts 'hclgv:rd:p:u:' flag; do
     case "${flag}" in
         #help
         h)print_help true;;
@@ -396,8 +455,16 @@ while getopts 'hclgmd:p:u:' flag; do
             echo -e ╰──────	
         ;;
 
-        m)
+        #remove password
+        r)
+            password_index="${OPTARG}"
+            delete_password $password_index
+        ;;
 
+        #view password
+        v)
+            declare -i password_index="${OPTARG}"
+            view_password $password_index
         ;;
 
         #set save dir
